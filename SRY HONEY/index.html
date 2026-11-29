@@ -1,0 +1,867 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SRY HONEY 💕</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      display: grid;
+      place-items: center;
+      background: radial-gradient(circle, #fff8fb 0%, #ffe6ef 100%);
+      font-family: "Segoe UI", Tahoma, sans-serif;
+      overflow: hidden;
+    }
+
+    .stage {
+      position: relative;
+      width: 100vw;
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: space-between;
+      padding: 18px 16px 24px;
+    }
+
+    .top-spacer {
+      height: 4px;
+    }
+
+    /* ตัวรูปอยู่ชั้นหน้า (z-index: 3) เพื่อบังหัวใจกับดาวที่อยู่ข้างหลัง */
+    .board-wrap {
+      position: relative;
+      display: grid;
+      place-items: center;
+      margin: auto 0;
+      transform-origin: center center;
+      will-change: transform;
+      z-index: 3;
+    }
+
+    #pull-canvas {
+      width: 780px;
+      height: 780px;
+      max-width: 96vw;
+      max-height: 82vh;
+      cursor: grab;
+      touch-action: none;
+      filter: drop-shadow(0 14px 22px rgba(255, 90, 140, 0.25));
+    }
+
+    #pull-canvas:active {
+      cursor: grabbing;
+    }
+
+    .pop-bubble {
+      position: fixed;
+      padding: 10px 18px;
+      border-radius: 999px;
+      background: #ffffff;
+      color: #ff4d88;
+      font-size: 18px;
+      font-weight: 700;
+      border: 2px solid #ffb3cc;
+      box-shadow: 0 8px 20px rgba(255, 77, 136, 0.2);
+      pointer-events: none;
+      white-space: nowrap;
+      z-index: 10;
+      animation: popFloat 1.1s cubic-bezier(0.22, 1.55, 0.36, 1) forwards;
+    }
+
+    @keyframes popFloat {
+      0% {
+        opacity: 0;
+        transform: translate(-50%, -50%) scale(0.4) rotate(-8deg);
+      }
+      25% {
+        opacity: 1;
+        transform: translate(-50%, -65%) scale(1.1) rotate(4deg);
+      }
+      75% {
+        opacity: 1;
+        transform: translate(-50%, -85%) scale(1) rotate(0deg);
+      }
+      100% {
+        opacity: 0;
+        transform: translate(-50%, -115%) scale(0.9);
+      }
+    }
+
+    /* หัวใจและดาวอยู่ชั้นหลังรูป (z-index: 1) */
+    .sparkle-particle {
+      position: fixed;
+      pointer-events: none;
+      z-index: 1;
+      line-height: 1;
+      will-change: transform, opacity;
+    }
+
+    .bottom-bar {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 8px;
+      z-index: 5;
+    }
+
+    .controls {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      align-items: center;
+      gap: 8px;
+      background: rgba(255, 255, 255, 0.92);
+      padding: 7px 16px;
+      border-radius: 999px;
+      font-size: 13px;
+      color: #9b5e75;
+      box-shadow: 0 4px 14px rgba(255, 110, 155, 0.14);
+    }
+
+    .mode-btn {
+      border: 1.5px solid #ff9ec0;
+      background: #fff0f5;
+      color: #e6457d;
+      font-weight: 700;
+      font-size: 12px;
+      padding: 4px 12px;
+      border-radius: 999px;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+
+    .mode-btn.active {
+      background: #ff5c93;
+      color: #ffffff;
+      border-color: #ff5c93;
+    }
+
+    .spot-control {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .spot-control.hidden {
+      display: none;
+    }
+
+    .controls input[type="range"] {
+      accent-color: #ff5c93;
+      cursor: pointer;
+    }
+
+    .hint {
+      margin: 0;
+      color: #b87a90;
+      font-size: 13px;
+      pointer-events: none;
+    }
+  </style>
+</head>
+<body>
+  <div class="stage" id="stage">
+    <div class="top-spacer"></div>
+
+    <div id="board-wrap" class="board-wrap">
+      <canvas id="pull-canvas"></canvas>
+    </div>
+
+    <div class="bottom-bar">
+      <div class="controls">
+        <button id="mode-spot-btn" class="mode-btn active" type="button">Pull Part</button>
+        <button id="mode-whole-btn" class="mode-btn" type="button">Pull All</button>
+        <button id="mode-shake-btn" class="mode-btn" type="button">Shake</button>
+
+        <div id="spot-control" class="spot-control">
+          <span>|</span>
+          <label for="spot-slider">pull size:</label>
+          <input id="spot-slider" type="range" min="70" max="240" value="155" />
+          <span id="spot-label">155</span>
+        </div>
+      </div>
+      <p id="hint-text" class="hint">click the part you want to pull and drag it! 💕</p>
+    </div>
+  </div>
+
+  <script>
+    const canvas = document.getElementById("pull-canvas");
+    const ctx = canvas.getContext("2d");
+    const boardWrap = document.getElementById("board-wrap");
+    const stage = document.getElementById("stage");
+    const spotSlider = document.getElementById("spot-slider");
+    const spotLabel = document.getElementById("spot-label");
+    const spotControl = document.getElementById("spot-control");
+    const modeSpotBtn = document.getElementById("mode-spot-btn");
+    const modeWholeBtn = document.getElementById("mode-whole-btn");
+    const modeShakeBtn = document.getElementById("mode-shake-btn");
+    const hintText = document.getElementById("hint-text");
+
+    // 6 ข้อความที่จะเด้งสุ่มไปมา (แก้คำตรงนี้ได้เลย)
+    const messages = [
+      "あいたっ!!!",
+      "ごめんね for marrying an NPC in the game. I luv only u babe🥺",
+      "If I ever get married it has to be u<3 Would that be okay?❤️",
+      "もっといい子になるね ><",
+      "mua mua 💕",
+      "Are u not mad at me anymore?"
+    ];
+
+    const burstIcons = ["💖", "💫", "💗", "✨", "⭐", "🌟", "💓"];
+
+    const LOGICAL_SIZE = 780;
+    const IMG_SIZE = 560;
+    const GRID_SIZE = 44;
+    const MAX_SPOT_PULL = 160;
+    const MAX_WHOLE_PULL = 220;
+
+    let dpr = 1;
+    function setupHighDpiCanvas() {
+      dpr = Math.max(1, window.devicePixelRatio || 1);
+      canvas.width = Math.round(LOGICAL_SIZE * dpr);
+      canvas.height = Math.round(LOGICAL_SIZE * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = "high";
+      renderFrame();
+    }
+
+    let pullMode = "spot";
+    let pullRadius = Number(spotSlider.value);
+    let imgLoaded = false;
+    const img = new Image();
+    img.src = "target.png";
+    img.onload = () => {
+      imgLoaded = true;
+      renderFrame();
+    };
+
+    let pullPoints = [];
+    let activePull = null;
+    let spotAnimId = null;
+
+    let isDraggingBoard = false;
+    let dragStartX = 0;
+    let dragStartY = 0;
+    let lastMoveX = 0;
+    let lastMoveY = 0;
+    let smoothVx = 0;
+    let smoothVy = 0;
+
+    let simX = 0;
+    let simY = 0;
+    let velX = 0;
+    let velY = 0;
+    let simRot = 0;
+    let velRot = 0;
+    let simStretch = 0;
+    let velStretch = 0;
+    let simAngle = 0;
+    let boardAnimId = null;
+
+    let lastPopTime = 0;
+    let lastSoundTime = 0;
+    let lastParticleTime = 0;
+    let audioCtx = null;
+
+    const particles = [];
+    let particleLoopRunning = false;
+
+    function updateParticlesLoop() {
+      if (particles.length === 0) {
+        particleLoopRunning = false;
+        return;
+      }
+
+      const gravity = 0.42;
+      const airDrag = 0.985;
+
+      for (let i = particles.length - 1; i >= 0; i--) {
+        const p = particles[i];
+        p.vx *= airDrag;
+        p.vy = p.vy * airDrag + gravity;
+        p.x += p.vx;
+        p.y += p.vy;
+        p.rot += p.vRot;
+
+        if (p.y > window.innerHeight - 120) {
+          p.alpha -= 0.04;
+        }
+
+        if (p.y > window.innerHeight + 60 || p.alpha <= 0) {
+          p.el.remove();
+          particles.splice(i, 1);
+        } else {
+          p.el.style.transform = `translate(${p.x.toFixed(1)}px, ${p.y.toFixed(1)}px) translate(-50%, -50%) rotate(${p.rot.toFixed(1)}deg)`;
+          p.el.style.opacity = Math.max(0, p.alpha).toFixed(2);
+        }
+      }
+
+      requestAnimationFrame(updateParticlesLoop);
+    }
+
+    function spawnHeartsAndStars(count = 3) {
+      const now = Date.now();
+      if (now - lastParticleTime < 75) return;
+      lastParticleTime = now;
+
+      const rect = boardWrap.getBoundingClientRect();
+      const centerX = rect.left + rect.width / 2;
+      const centerY = rect.top + rect.height / 2;
+
+      for (let i = 0; i < count; i++) {
+        const el = document.createElement("span");
+        el.className = "sparkle-particle";
+        el.textContent = burstIcons[Math.floor(Math.random() * burstIcons.length)];
+
+        const size = 20 + Math.floor(Math.random() * 14);
+        el.style.fontSize = `${size}px`;
+        el.style.left = "0px";
+        el.style.top = "0px";
+
+        const side = Math.random() < 0.5 ? -1 : 1;
+        const startX = centerX + (Math.random() - 0.5) * 70;
+        const startY = centerY + (Math.random() - 0.5) * 60;
+        const vx = side * (3.2 + Math.random() * 5.2);
+        const vy = -(3.5 + Math.random() * 4.5);
+
+        stage.appendChild(el);
+        particles.push({
+          el,
+          x: startX,
+          y: startY,
+          vx,
+          vy,
+          rot: (Math.random() - 0.5) * 40,
+          vRot: (Math.random() - 0.5) * 8,
+          alpha: 1
+        });
+      }
+
+      if (!particleLoopRunning) {
+        particleLoopRunning = true;
+        requestAnimationFrame(updateParticlesLoop);
+      }
+    }
+
+    function playBoing(pitchMultiplier = 1) {
+      const nowMs = Date.now();
+      if (nowMs - lastSoundTime < 160) return;
+      lastSoundTime = nowMs;
+
+      if (!audioCtx) {
+        audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      }
+      if (audioCtx.state === "suspended") {
+        audioCtx.resume();
+      }
+
+      const now = audioCtx.currentTime;
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+
+      osc.type = "sine";
+      osc.frequency.setValueAtTime(190 * pitchMultiplier, now);
+      osc.frequency.exponentialRampToValueAtTime(560 * pitchMultiplier, now + 0.11);
+      osc.frequency.exponentialRampToValueAtTime(240 * pitchMultiplier, now + 0.24);
+
+      gain.gain.setValueAtTime(0.25, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.25);
+
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+
+      osc.start(now);
+      osc.stop(now + 0.26);
+    }
+
+    function spawnRandomBubble() {
+      const now = Date.now();
+      if (now - lastPopTime < 240) return;
+      lastPopTime = now;
+
+      const text = messages[Math.floor(Math.random() * messages.length)];
+      const bubble = document.createElement("div");
+      bubble.className = "pop-bubble";
+      bubble.textContent = text;
+
+      const rect = boardWrap.getBoundingClientRect();
+      const centerX = rect.left + rect.width / 2;
+      const centerY = rect.top + rect.height / 2;
+
+      const angle = Math.random() * Math.PI * 2;
+      const radius = 175 + Math.random() * 85;
+      let posX = centerX + Math.cos(angle) * radius;
+      let posY = centerY + Math.sin(angle) * radius;
+
+      posX = Math.max(100, Math.min(window.innerWidth - 100, posX));
+      posY = Math.max(55, Math.min(window.innerHeight - 95, posY));
+
+      bubble.style.left = `${posX}px`;
+      bubble.style.top = `${posY}px`;
+
+      stage.appendChild(bubble);
+      setTimeout(() => bubble.remove(), 1100);
+    }
+
+    function warpPoint(x, y) {
+      let wx = x;
+      let wy = y;
+
+      const points = activePull ? [...pullPoints, activePull] : pullPoints;
+      for (const p of points) {
+        const dx = x - p.anchorX;
+        const dy = y - p.anchorY;
+        const dist = Math.hypot(dx, dy);
+
+        if (dist < p.radius) {
+          const t = 1 - dist / p.radius;
+          const weight = t * t * (3 - 2 * t);
+          wx += (p.curX - p.anchorX) * weight;
+          wy += (p.curY - p.anchorY) * weight;
+        }
+      }
+
+      return { x: wx, y: wy };
+    }
+
+    function renderFrame() {
+      ctx.save();
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.clearRect(0, 0, LOGICAL_SIZE, LOGICAL_SIZE);
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = "high";
+
+      if (!imgLoaded) {
+        ctx.restore();
+        return;
+      }
+
+      const aspect = img.naturalWidth && img.naturalHeight
+        ? img.naturalWidth / img.naturalHeight
+        : 1;
+
+      let drawW = IMG_SIZE;
+      let drawH = IMG_SIZE;
+      if (aspect > 1) {
+        drawH = IMG_SIZE / aspect;
+      } else {
+        drawW = IMG_SIZE * aspect;
+      }
+
+      const offsetX = (LOGICAL_SIZE - drawW) / 2;
+      const offsetY = (LOGICAL_SIZE - drawH) / 2;
+
+      const cols = GRID_SIZE;
+      const rows = GRID_SIZE;
+      const cellW = drawW / cols;
+      const cellH = drawH / rows;
+      const srcCellW = img.naturalWidth / cols;
+      const srcCellH = img.naturalHeight / rows;
+
+      const srcGrid = [];
+      const dstGrid = [];
+
+      for (let r = 0; r <= rows; r++) {
+        srcGrid[r] = [];
+        dstGrid[r] = [];
+        for (let c = 0; c <= cols; c++) {
+          const px = offsetX + c * cellW;
+          const py = offsetY + r * cellH;
+          srcGrid[r][c] = {
+            x: c * srcCellW,
+            y: r * srcCellH
+          };
+          dstGrid[r][c] = warpPoint(px, py);
+        }
+      }
+
+      for (let r = 0; r < rows; r++) {
+        for (let c = 0; c < cols; c++) {
+          const s00 = srcGrid[r][c];
+          const s10 = srcGrid[r][c + 1];
+          const s01 = srcGrid[r + 1][c];
+          const s11 = srcGrid[r + 1][c + 1];
+
+          const d00 = dstGrid[r][c];
+          const d10 = dstGrid[r][c + 1];
+          const d01 = dstGrid[r + 1][c];
+          const d11 = dstGrid[r + 1][c + 1];
+
+          drawTexturedTriangle(ctx, img, s00, s10, s11, d00, d10, d11);
+          drawTexturedTriangle(ctx, img, s00, s11, s01, d00, d11, d01);
+        }
+      }
+
+      ctx.restore();
+    }
+
+    function drawTexturedTriangle(ctx, image, s0, s1, s2, d0, d1, d2) {
+      ctx.save();
+      ctx.beginPath();
+      ctx.moveTo(d0.x, d0.y);
+      ctx.lineTo(d1.x, d1.y);
+      ctx.lineTo(d2.x, d2.y);
+      ctx.closePath();
+      ctx.clip();
+
+      const denom = (s0.x * (s1.y - s2.y) + s1.x * (s2.y - s0.y) + s2.x * (s0.y - s1.y));
+      if (Math.abs(denom) < 1e-5) {
+        ctx.restore();
+        return;
+      }
+
+      const m11 = (d0.x * (s1.y - s2.y) + d1.x * (s2.y - s0.y) + d2.x * (s0.y - s1.y)) / denom;
+      const m12 = (d0.x * (s2.x - s1.x) + d1.x * (s0.x - s2.x) + d2.x * (s1.x - s0.x)) / denom;
+      const m13 = (d0.x * (s1.x * s2.y - s2.x * s1.y) + d1.x * (s2.x * s0.y - s0.x * s2.y) + d2.x * (s0.x * s1.y - s1.x * s0.y)) / denom;
+
+      const m21 = (d0.y * (s1.y - s2.y) + d1.y * (s2.y - s0.y) + d2.y * (s0.y - s1.y)) / denom;
+      const m22 = (d0.y * (s2.x - s1.x) + d1.y * (s0.x - s2.x) + d2.y * (s1.x - s0.x)) / denom;
+      const m23 = (d0.y * (s1.x * s2.y - s2.x * s1.y) + d1.y * (s2.x * s0.y - s0.x * s2.y) + d2.y * (s0.x * s1.y - s1.x * s0.y)) / denom;
+
+      ctx.transform(m11, m21, m12, m22, m13, m23);
+      ctx.drawImage(image, 0, 0);
+      ctx.restore();
+    }
+
+    function animateSpotSpringBack() {
+      cancelAnimationFrame(spotAnimId);
+
+      function step() {
+        let anyMoving = false;
+        const stiffness = 0.2;
+        const damping = 0.76;
+
+        for (let i = pullPoints.length - 1; i >= 0; i--) {
+          const p = pullPoints[i];
+          const fx = (p.anchorX - p.curX) * stiffness;
+          const fy = (p.anchorY - p.curY) * stiffness;
+
+          p.vx = (p.vx + fx) * damping;
+          p.vy = (p.vy + fy) * damping;
+          p.curX += p.vx;
+          p.curY += p.vy;
+
+          if (
+            Math.hypot(p.curX - p.anchorX, p.curY - p.anchorY) < 0.35 &&
+            Math.hypot(p.vx, p.vy) < 0.15
+          ) {
+            pullPoints.splice(i, 1);
+          } else {
+            anyMoving = true;
+          }
+        }
+
+        renderFrame();
+
+        if (anyMoving || activePull) {
+          spotAnimId = requestAnimationFrame(step);
+        }
+      }
+
+      spotAnimId = requestAnimationFrame(step);
+    }
+
+    function applyBoardTransform() {
+      const clampedStretch = Math.max(-0.22, Math.min(0.45, simStretch));
+      const stretch = 1 + clampedStretch;
+      const squash = 1 - clampedStretch * 0.45;
+
+      boardWrap.style.transform = `
+        translate(${simX.toFixed(1)}px, ${simY.toFixed(1)}px)
+        rotate(${simRot.toFixed(3)}rad)
+        rotate(${simAngle.toFixed(3)}rad)
+        scale(${stretch.toFixed(3)}, ${squash.toFixed(3)})
+        rotate(${(-simAngle).toFixed(3)}rad)
+      `;
+    }
+
+    function updateWholePull(dx, dy) {
+      const rawDist = Math.hypot(dx, dy);
+      const dist = rawDist || 1;
+      const clampedDist = Math.min(rawDist, MAX_WHOLE_PULL);
+
+      const nx = (dx / dist) * clampedDist;
+      const ny = (dy / dist) * clampedDist;
+
+      simX = nx * 0.65;
+      simY = ny * 0.65;
+      simAngle = Math.atan2(ny, nx);
+      simStretch = (clampedDist / MAX_WHOLE_PULL) * 0.42;
+      simRot = 0;
+
+      applyBoardTransform();
+
+      if (clampedDist > 40 && Math.random() < 0.1) {
+        spawnRandomBubble();
+        playBoing(1.15);
+      }
+    }
+
+    function updateShakeDrag(clientX, clientY) {
+      const dx = clientX - dragStartX;
+      const dy = clientY - dragStartY;
+
+      const rawVx = clientX - lastMoveX;
+      const rawVy = clientY - lastMoveY;
+      lastMoveX = clientX;
+      lastMoveY = clientY;
+
+      smoothVx = smoothVx * 0.65 + rawVx * 0.35;
+      smoothVy = smoothVy * 0.65 + rawVy * 0.35;
+
+      const speed = Math.hypot(smoothVx, smoothVy);
+
+      const maxX = Math.max(160, window.innerWidth * 0.42);
+      const maxY = Math.max(140, window.innerHeight * 0.36);
+
+      simX = Math.max(-maxX, Math.min(maxX, dx));
+      simY = Math.max(-maxY, Math.min(maxY, dy));
+
+      const targetRot = Math.max(-0.28, Math.min(0.28, smoothVx * 0.01));
+      simRot += (targetRot - simRot) * 0.28;
+
+      const targetStretch = Math.min(0.32, speed * 0.0065);
+      simStretch += (targetStretch - simStretch) * 0.28;
+
+      if (speed > 2.5) {
+        simAngle = Math.atan2(smoothVy, smoothVx);
+      }
+
+      applyBoardTransform();
+
+      if (speed > 9) {
+        const burstCount = speed > 22 ? 4 : 2;
+        spawnHeartsAndStars(burstCount);
+      }
+
+      if (speed > 13) {
+        const pitch = 0.98 + Math.min(0.32, speed * 0.006);
+        playBoing(pitch);
+        spawnRandomBubble();
+      }
+    }
+
+    function runBoardSpringBounce() {
+      cancelAnimationFrame(boardAnimId);
+
+      const stiffness = 0.16;
+      const damping = 0.78;
+
+      velX = -smoothVx * 0.35;
+      velY = -smoothVy * 0.35;
+      velRot = -simRot * 0.4;
+      velStretch = -simStretch * 0.5;
+      smoothVx = 0;
+      smoothVy = 0;
+
+      function step() {
+        if (isDraggingBoard) return;
+
+        velX = (velX + (-simX * stiffness)) * damping;
+        velY = (velY + (-simY * stiffness)) * damping;
+        simX += velX;
+        simY += velY;
+
+        velRot = (velRot + (-simRot * 0.18)) * 0.76;
+        simRot += velRot;
+
+        velStretch = (velStretch + (-simStretch * 0.2)) * 0.75;
+        simStretch += velStretch;
+
+        applyBoardTransform();
+
+        const moving =
+          Math.abs(simX) > 0.2 ||
+          Math.abs(simY) > 0.2 ||
+          Math.abs(simRot) > 0.003 ||
+          Math.abs(simStretch) > 0.003 ||
+          Math.abs(velX) > 0.12 ||
+          Math.abs(velY) > 0.12;
+
+        if (moving) {
+          boardAnimId = requestAnimationFrame(step);
+        } else {
+          simX = 0;
+          simY = 0;
+          simRot = 0;
+          simStretch = 0;
+          velX = 0;
+          velY = 0;
+          velRot = 0;
+          velStretch = 0;
+          applyBoardTransform();
+        }
+      }
+
+      boardAnimId = requestAnimationFrame(step);
+    }
+
+    function getCanvasPos(e) {
+      const rect = canvas.getBoundingClientRect();
+      const scaleX = LOGICAL_SIZE / rect.width;
+      const scaleY = LOGICAL_SIZE / rect.height;
+      return {
+        x: (e.clientX - rect.left) * scaleX,
+        y: (e.clientY - rect.top) * scaleY
+      };
+    }
+
+    canvas.addEventListener("pointerdown", (e) => {
+      canvas.setPointerCapture(e.pointerId);
+
+      if (pullMode === "whole" || pullMode === "shake") {
+        cancelAnimationFrame(boardAnimId);
+        isDraggingBoard = true;
+        dragStartX = e.clientX - simX;
+        dragStartY = e.clientY - simY;
+        lastMoveX = e.clientX;
+        lastMoveY = e.clientY;
+        smoothVx = 0;
+        smoothVy = 0;
+
+        if (pullMode === "shake") {
+          simStretch = 0.14;
+          simRot = (Math.random() - 0.5) * 0.12;
+          applyBoardTransform();
+          spawnHeartsAndStars(4);
+        }
+
+        playBoing(1.0);
+        spawnRandomBubble();
+        return;
+      }
+
+      const pos = getCanvasPos(e);
+      activePull = {
+        anchorX: pos.x,
+        anchorY: pos.y,
+        curX: pos.x,
+        curY: pos.y,
+        vx: 0,
+        vy: 0,
+        radius: pullRadius
+      };
+
+      playBoing(1.05);
+      spawnRandomBubble();
+      animateSpotSpringBack();
+    });
+
+    canvas.addEventListener("pointermove", (e) => {
+      if (pullMode === "whole") {
+        if (!isDraggingBoard) return;
+        updateWholePull(e.clientX - dragStartX, e.clientY - dragStartY);
+        return;
+      }
+
+      if (pullMode === "shake") {
+        if (!isDraggingBoard) return;
+        updateShakeDrag(e.clientX, e.clientY);
+        return;
+      }
+
+      if (!activePull) return;
+      const pos = getCanvasPos(e);
+      const dx = pos.x - activePull.anchorX;
+      const dy = pos.y - activePull.anchorY;
+      const dist = Math.hypot(dx, dy);
+
+      if (dist > MAX_SPOT_PULL) {
+        activePull.curX = activePull.anchorX + (dx / dist) * MAX_SPOT_PULL;
+        activePull.curY = activePull.anchorY + (dy / dist) * MAX_SPOT_PULL;
+      } else {
+        activePull.curX = pos.x;
+        activePull.curY = pos.y;
+      }
+
+      if (dist > 30 && Math.random() < 0.11) {
+        spawnRandomBubble();
+        playBoing(1.18);
+      }
+
+      renderFrame();
+    });
+
+    function releasePull() {
+      if (pullMode === "whole" || pullMode === "shake") {
+        if (!isDraggingBoard) return;
+        isDraggingBoard = false;
+        if (pullMode === "shake") {
+          spawnHeartsAndStars(5);
+        }
+        playBoing(0.9);
+        spawnRandomBubble();
+        runBoardSpringBounce();
+        return;
+      }
+
+      if (!activePull) return;
+      pullPoints.push(activePull);
+      activePull = null;
+      playBoing(0.92);
+      spawnRandomBubble();
+      animateSpotSpringBack();
+    }
+
+    canvas.addEventListener("pointerup", releasePull);
+    canvas.addEventListener("pointercancel", releasePull);
+
+    function setMode(newMode) {
+      pullMode = newMode;
+      pullPoints = [];
+      activePull = null;
+      isDraggingBoard = false;
+      cancelAnimationFrame(boardAnimId);
+      cancelAnimationFrame(spotAnimId);
+
+      simX = 0;
+      simY = 0;
+      simRot = 0;
+      simStretch = 0;
+      velX = 0;
+      velY = 0;
+      velRot = 0;
+      velStretch = 0;
+      smoothVx = 0;
+      smoothVy = 0;
+      applyBoardTransform();
+      renderFrame();
+
+      modeSpotBtn.classList.toggle("active", newMode === "spot");
+      modeWholeBtn.classList.toggle("active", newMode === "whole");
+      modeShakeBtn.classList.toggle("active", newMode === "shake");
+      spotControl.classList.toggle("hidden", newMode !== "spot");
+
+      if (newMode === "spot") {
+        hintText.textContent = " click the part you want to pull and drag it ";
+      } else if (newMode === "whole") {
+        hintText.textContent = " click and hold then drag to make the whole bounce ";
+      } else {
+        hintText.textContent = " shake it ";
+      }
+    }
+
+    modeSpotBtn.addEventListener("click", () => setMode("spot"));
+    modeWholeBtn.addEventListener("click", () => setMode("whole"));
+    modeShakeBtn.addEventListener("click", () => setMode("shake"));
+
+    spotSlider.addEventListener("input", (e) => {
+      pullRadius = Number(e.target.value);
+      spotLabel.textContent = String(pullRadius);
+    });
+
+    window.addEventListener("resize", setupHighDpiCanvas);
+    setupHighDpiCanvas();
+  </script>
+</body>
+</html>
